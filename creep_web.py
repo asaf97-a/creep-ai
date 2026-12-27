@@ -1,7 +1,7 @@
 import os
-import io
 import json
 import asyncio
+import requests
 import edge_tts
 import streamlit as st
 from PIL import Image
@@ -95,7 +95,7 @@ with st.sidebar:
     st.info(f"Aktif Profil: **{kullanici_adi}**")
     
     st.divider()
-    sesli_yanit_aktif = st.toggle("🔊 Sesli Yanıt", value=True)
+    sesli_yanit_aktif = st.toggle("🔊 Sesli Yanıt (Jarvis)", value=True)
     
     st.divider()
     if st.button("🗑️ Bu Profilin Hafızasını Temizle", use_container_width=True):
@@ -108,7 +108,7 @@ with st.sidebar:
 # 5. Ana Ekran Başlığı
 st.title(f"Creep AI — Merhaba {kullanici_adi}")
 
-# 6. Hafıza ve Gerçekçi Nöral Ses Üretme Fonksiyonları
+# 6. Hafıza ve Gerçek J.A.R.V.I.S. (ElevenLabs + Yedek Edge-TTS) Ses Motoru
 def hafizayi_yukle(dosya):
     if os.path.exists(dosya):
         with open(dosya, "r", encoding="utf-8") as f:
@@ -119,8 +119,7 @@ def hafizayi_kaydet(dosya, mesajlar):
     with open(dosya, "w", encoding="utf-8") as f:
         json.dump(mesajlar, f, ensure_ascii=False, indent=4)
 
-async def _ses_uret_async(metin):
-    # Karizmatik ve akıcı Türkçe yapay zeka sesi (AhmetNeural)
+async def _yedek_ses_async(metin):
     iletisim = edge_tts.Communicate(metin, "tr-TR-AhmetNeural", rate="+5%")
     ses_verisi = b""
     async for parca in iletisim.stream():
@@ -130,10 +129,38 @@ async def _ses_uret_async(metin):
 
 def metni_sese_cevir(metin):
     temiz_metin = metin.replace("*", "").replace("#", "").replace("`", "")
+    
+    # 1. Önce ElevenLabs J.A.R.V.I.S. Sesini Kullan
+    eleven_key = st.secrets.get("ELEVENLABS_API_KEY", "")
+    voice_id = st.secrets.get("JARVIS_VOICE_ID", "")
+    
+    if eleven_key and voice_id:
+        url = f"https://elevenlabs.io{voice_id}"
+        headers = {
+            "Accept": "audio/mpeg",
+            "Content-Type": "application/json",
+            "xi-api-key": eleven_key
+        }
+        data = {
+            "text": temiz_metin,
+            "model_id": "eleven_multilingual_v2",
+            "voice_settings": {
+                "stability": 0.60,
+                "similarity_boost": 0.85
+            }
+        }
+        try:
+            cevap = requests.post(url, json=data, headers=headers, timeout=15)
+            if cevap.status_code == 200:
+                return cevap.content
+        except Exception:
+            pass
+
+    # 2. Kota dolarsa veya hata olursa yedek olarak AhmetNeural çalışır
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
-        return loop.run_until_complete(_ses_uret_async(temiz_metin))
+        return loop.run_until_complete(_yedek_ses_async(temiz_metin))
     finally:
         loop.close()
 
