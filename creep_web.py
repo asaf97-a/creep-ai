@@ -11,7 +11,7 @@ from google.genai import types
 # 1. Sayfa Başlığı ve Ayarları
 st.set_page_config(page_title="CREEP AI", page_icon="💠", layout="centered")
 
-# 2. Fütüristik Tasarım, Sol Alt İmza ve Sabit Alt Mikrofon Stilleri (CSS)
+# 2. Fütüristik Tasarım ve Gemini Tarzı Oval Sohbet Çubuğu Stilleri (CSS)
 st.markdown("""
 <style>
 @import url('https://googleapis.com');
@@ -51,10 +51,12 @@ st.markdown("""
     font-weight: bold;
 }
 
-/* Mikrofon çubuğunu en alttaki sohbet kutusunun hemen üstüne sabitle */
-[data-testid="stBottom"] [data-testid="stAudioInput"] {
-    max-width: 730px;
-    margin: 0 auto 6px auto;
+/* Sohbet çubuğunu tam Gemini'deki gibi koyu oval hap şekline getirme */
+[data-testid="stChatInput"] > div {
+    border-radius: 30px !important;
+    background-color: #1e1f20 !important;
+    border: 1px solid #333537 !important;
+    padding: 4px 10px !important;
 }
 </style>
 """, unsafe_allow_html=True)
@@ -148,62 +150,50 @@ for mesaj in kayitli_mesajlar:
     with st.chat_message(gorsel_rol):
         st.markdown(mesaj["text"])
 
-# 9. Alttaki Sohbet Çubuğu ve Hemen Üstündeki Sabit Mikrofon Alanı
-with st._bottom:
-    col_mic, col_ses = st.columns([4, 1])
-    with col_mic:
-        ses_kaydi = st.audio_input("🎙️ Mikrofonla konuş", label_visibility="collapsed")
-    with col_ses:
-        sesli_yanit_aktif = st.toggle("🔊 Sesli Yanıt", value=True)
-
+# 9. Tam Gemini Tarzı Tek Çubuk: Solda (+), Ortada "Creep'e sorun", Sağda Mikrofon (🎙️)
 girdi = st.chat_input(
-    f"{kullanici_adi}, Creep'e yaz, dosya ekle veya yukarıdan konuş...",
+    "Creep'e sorun",
     accept_file=True,
-    file_type=["png", "jpg", "jpeg", "webp", "pdf"]
+    file_type=["png", "jpg", "jpeg", "webp", "pdf"],
+    accept_audio=True
 )
 
-# Aynı ses kaydının tekrar gönderilmesini engelle
-yeni_ses_var = False
-if ses_kaydi is not None:
-    if st.session_state.get("son_ses") != ses_kaydi.getvalue():
-        st.session_state["son_ses"] = ses_kaydi.getvalue()
-        yeni_ses_var = True
-
-if girdi or yeni_ses_var:
+if girdi:
     gonderilecek_icerik = []
-    
-    if yeni_ses_var:
-        ekran_mesaji = "🎙️ *[Sesli mesaj gönderildi]*"
-        kayit_metni = "[Sesli mesaj]"
-        gonderilecek_icerik.append("Kullanıcı sana sesli bir mesaj gönderdi. Söylediklerini dikkatle dinle ve doğrudan yanıt ver.")
+    ses_kaydi = getattr(girdi, "audio", None)
+    yuklenen_dosya = girdi.files[0] if girdi.files else None
+    yazi = girdi.text if girdi.text else ""
+
+    if ses_kaydi is not None:
+        ekran_mesaji = yazi if yazi else "🎙️ *[Sesli mesaj gönderildi]*"
+        kayit_metni = yazi if yazi else "[Sesli mesaj]"
+        gonderilecek_icerik.append(yazi if yazi else "Kullanıcı sana sesli bir mesaj gönderdi. Söylediklerini dikkatle dinle ve doğrudan yanıt ver.")
         gonderilecek_icerik.append(
             types.Part.from_bytes(data=ses_kaydi.getvalue(), mime_type="audio/wav")
         )
     else:
-        yeni_mesaj = girdi.text if girdi.text else "Bu dosyayı incele."
-        yuklenen_dosya = girdi.files[0] if girdi.files else None
-        ekran_mesaji = yeni_mesaj
-        kayit_metni = yeni_mesaj
-        gonderilecek_icerik.append(yeni_mesaj)
-        
-        if yuklenen_dosya is not None:
-            if yuklenen_dosya.type == "application/pdf":
-                okuyucu = PdfReader(yuklenen_dosya)
-                pdf_metni = ""
-                for sayfa in okuyucu.pages:
-                    pdf_metni += sayfa.extract_text() + "\n"
-                gonderilecek_icerik.append(f"\n[Kullanıcının yüklediği PDF içeriği ({yuklenen_dosya.name})]:\n{pdf_metni[:15000]}")
-                kayit_metni += f" [PDF: {yuklenen_dosya.name}]"
-            else:
-                resim = Image.open(yuklenen_dosya)
-                gonderilecek_icerik.append(resim)
-                kayit_metni += f" [Görsel: {yuklenen_dosya.name}]"
+        ekran_mesaji = yazi if yazi else "Bu dosyayı incele."
+        kayit_metni = ekran_mesaji
+        gonderilecek_icerik.append(ekran_mesaji)
+
+    if yuklenen_dosya is not None:
+        if yuklenen_dosya.type == "application/pdf":
+            okuyucu = PdfReader(yuklenen_dosya)
+            pdf_metni = ""
+            for sayfa in okuyucu.pages:
+                pdf_metni += sayfa.extract_text() + "\n"
+            gonderilecek_icerik.append(f"\n[Kullanıcının yüklediği PDF içeriği ({yuklenen_dosya.name})]:\n{pdf_metni[:15000]}")
+            kayit_metni += f" [PDF: {yuklenen_dosya.name}]"
+        else:
+            resim = Image.open(yuklenen_dosya)
+            gonderilecek_icerik.append(resim)
+            kayit_metni += f" [Görsel: {yuklenen_dosya.name}]"
 
     with st.chat_message("user"):
         st.markdown(ekran_mesaji)
-        if not yeni_ses_var and girdi.files:
-            st.caption(f"📎 Eklenen dosya: {girdi.files[0].name}")
-        
+        if yuklenen_dosya:
+            st.caption(f"📎 Eklenen dosya: {yuklenen_dosya.name}")
+
     sdk_gecmisi = [
         types.Content(role=m["role"], parts=[types.Part.from_text(text=m["text"])])
         for m in kayitli_mesajlar
@@ -222,7 +212,8 @@ if girdi or yeni_ses_var:
         with st.spinner("Creep düşünüyor..."):
             cevap = chat.send_message(gonderilecek_icerik)
             st.markdown(cevap.text)
-            if sesli_yanit_aktif:
+            # Sadece sesle sorduysan otomatik sesli cevap verir (yazıyla yazdıysan sessiz kalır)
+            if ses_kaydi is not None:
                 ses_verisi = metni_sese_cevir(cevap.text)
                 st.audio(ses_verisi, format="audio/mp3", autoplay=True)
             
