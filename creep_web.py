@@ -1,8 +1,10 @@
 import os
+import io
 import json
 import streamlit as st
 from PIL import Image
 from pypdf import PdfReader
+from gtts import gTTS
 from google import genai
 from google.genai import types
 
@@ -55,7 +57,7 @@ st.markdown("""
 API_ANAHTARI = st.secrets["GEMINI_API_KEY"]
 client = genai.Client(api_key=API_ANAHTARI)
 
-# 4. Sol Menü (Sadece Logo, Profil Seçimi ve Hafıza Temizleme - Tertemiz!)
+# 4. Sol Menü (Logo, Profil, Sesli Mod ve Hafıza)
 with st.sidebar:
     st.markdown("""
     <div class="creep-logo-box">
@@ -85,6 +87,11 @@ with st.sidebar:
     st.info(f"Aktif Profil: **{kullanici_adi}**")
     
     st.divider()
+    # Jarvis Ses Kontrolleri
+    sesli_yanit_aktif = st.toggle("🔊 Sesli Yanıt (Jarvis Modu)", value=True)
+    ses_kaydi = st.audio_input("🎙️ Mikrofonla Konuş")
+    
+    st.divider()
     if st.button("🗑️ Bu Profilin Hafızasını Temizle", use_container_width=True):
         if os.path.exists(dosya_adi):
             os.remove(dosya_adi)
@@ -95,7 +102,7 @@ with st.sidebar:
 # 5. Ana Ekran Başlığı
 st.title(f"Creep AI — Merhaba {kullanici_adi}")
 
-# 6. Hafıza Fonksiyonları
+# 6. Hafıza ve Ses Üretme Fonksiyonları
 def hafizayi_yukle(dosya):
     if os.path.exists(dosya):
         with open(dosya, "r", encoding="utf-8") as f:
@@ -105,6 +112,15 @@ def hafizayi_yukle(dosya):
 def hafizayi_kaydet(dosya, mesajlar):
     with open(dosya, "w", encoding="utf-8") as f:
         json.dump(mesajlar, f, ensure_ascii=False, indent=4)
+
+def metni_sese_cevir(metin):
+    # Markdown yıldızlarını temizle ki robot "yıldız yıldız" diye okumasın
+    temiz_metin = metin.replace("*", "").replace("#", "").replace("`", "")
+    tts = gTTS(text=temiz_metin, lang="tr")
+    ses_tamponu = io.BytesIO()
+    tts.write_to_fp(ses_tamponu)
+    ses_tamponu.seek(0)
+    return ses_tamponu
 
 kayitli_mesajlar = hafizayi_yukle(dosya_adi)
 
@@ -132,21 +148,54 @@ for mesaj in kayitli_mesajlar:
     with st.chat_message(gorsel_rol):
         st.markdown(mesaj["text"])
 
-# 9. Sohbet Çubuğu İçi Dosya Yüklemeli Modern Giriş Kutusu
+# 9. Yazılı veya Sesli Girdiyi Yakala
 girdi = st.chat_input(
-    f"{kullanici_adi}, Creep'e bir şey yaz veya dosya ekle...",
+    f"{kullanici_adi}, Creep'e yaz, dosya ekle veya soldan konuş...",
     accept_file=True,
     file_type=["png", "jpg", "jpeg", "webp", "pdf"]
 )
 
-if girdi:
-    yeni_mesaj = girdi.text if girdi.text else "Bu dosyayı incele."
-    yuklenen_dosya = girdi.files[0] if girdi.files else None
+# Aynı ses kaydının sayfa yenilenince tekrar gönderilmesini engelle
+yeni_ses_var = False
+if ses_kaydi is not None:
+    if st.session_state.get("son_ses") != ses_kaydi.getvalue():
+        st.session_state["son_ses"] = ses_kaydi.getvalue()
+        yeni_ses_var = True
+
+if girdi or yeni_ses_var:
+    gonderilecek_icerik = []
+    
+    if yeni_ses_var:
+        ekran_mesaji = "🎙️ *[Sesli mesaj gönderildi]*"
+        kayit_metni = "[Sesli mesaj]"
+        gonderilecek_icerik.append("Kullanıcı sana sesli bir mesaj gönderdi. Söylediklerini dikkatle dinle ve doğrudan yanıt ver.")
+        gonderilecek_icerik.append(
+            types.Part.from_bytes(data=ses_kaydi.getvalue(), mime_type="audio/wav")
+        )
+    else:
+        yeni_mesaj = girdi.text if girdi.text else "Bu dosyayı incele."
+        yuklenen_dosya = girdi.files[0] if girdi.files else None
+        ekran_mesaji = yeni_mesaj
+        kayit_metni = yeni_mesaj
+        gonderilecek_icerik.append(yeni_mesaj)
+        
+        if yuklenen_dosya is not None:
+            if yuklenen_dosya.type == "application/pdf":
+                okuyucu = PdfReader(yuklenen_dosya)
+                pdf_metni = ""
+                for sayfa in okuyucu.pages:
+                    pdf_metni += sayfa.extract_text() + "\n"
+                gonderilecek_icerik.append(f"\n[Kullanıcının yüklediği PDF içeriği ({yuklenen_dosya.name})]:\n{pdf_metni[:15000]}")
+                kayit_metni += f" [PDF: {yuklenen_dosya.name}]"
+            else:
+                resim = Image.open(yuklenen_dosya)
+                gonderilecek_icerik.append(resim)
+                kayit_metni += f" [Görsel: {yuklenen_dosya.name}]"
 
     with st.chat_message("user"):
-        st.markdown(yeni_mesaj)
-        if yuklenen_dosya:
-            st.caption(f"📎 Eklenen dosya: {yuklenen_dosya.name}")
+        st.markdown(ekran_mesaji)
+        if not yeni_ses_var and girdi.files:
+            st.caption(f"📎 Eklenen dosya: {girdi.files[0].name}")
         
     sdk_gecmisi = [
         types.Content(role=m["role"], parts=[types.Part.from_text(text=m["text"])])
@@ -162,26 +211,13 @@ if girdi:
         )
     )
     
-    gonderilecek_icerik = [yeni_mesaj]
-    kayit_metni = yeni_mesaj
-    
-    if yuklenen_dosya is not None:
-        if yuklenen_dosya.type == "application/pdf":
-            okuyucu = PdfReader(yuklenen_dosya)
-            pdf_metni = ""
-            for sayfa in okuyucu.pages:
-                pdf_metni += sayfa.extract_text() + "\n"
-            gonderilecek_icerik.append(f"\n[Kullanıcının yüklediği PDF içeriği ({yuklenen_dosya.name})]:\n{pdf_metni[:15000]}")
-            kayit_metni += f" [PDF: {yuklenen_dosya.name}]"
-        else:
-            resim = Image.open(yuklenen_dosya)
-            gonderilecek_icerik.append(resim)
-            kayit_metni += f" [Görsel: {yuklenen_dosya.name}]"
-    
     with st.chat_message("assistant"):
-        with st.spinner("Creep inceliyor..."):
+        with st.spinner("Creep düşünüyor..."):
             cevap = chat.send_message(gonderilecek_icerik)
             st.markdown(cevap.text)
+            if sesli_yanit_aktif:
+                ses_verisi = metni_sese_cevir(cevap.text)
+                st.audio(ses_verisi, format="audio/mp3", autoplay=True)
             
     kayitli_mesajlar.append({"role": "user", "text": kayit_metni})
     kayitli_mesajlar.append({"role": "model", "text": cevap.text})
