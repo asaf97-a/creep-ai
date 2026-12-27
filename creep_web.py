@@ -1,0 +1,184 @@
+import os
+import json
+import streamlit as st
+from PIL import Image
+from pypdf import PdfReader
+from google import genai
+from google.genai import types
+
+# 1. Sayfa Başlığı ve Ayarları
+st.set_page_config(page_title="Creep AI", page_icon="💠", layout="centered")
+
+# 2. Fütüristik Tasarım ve Sol Alt İmza Stilleri (CSS)
+st.markdown("""
+<style>
+@import url('https://googleapis.com');
+
+.creep-logo-box {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+.creep-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 26px;
+    font-weight: 900;
+    letter-spacing: 2px;
+    background: linear-gradient(90deg, #00F5D4, #00BBF9, #9B5DE5);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: 0px 0px 20px rgba(0, 245, 212, 0.3);
+    margin: 0;
+}
+
+.made-by-footer {
+    position: fixed;
+    bottom: 24px;
+    left: 20px;
+    font-size: 12px;
+    font-family: 'Orbitron', sans-serif;
+    letter-spacing: 1.5px;
+    color: #8892b0;
+    z-index: 999;
+}
+.made-by-footer span {
+    background: linear-gradient(90deg, #00F5D4, #9B5DE5);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    font-weight: bold;
+}
+</style>
+""", unsafe_allow_html=True)
+
+# 3. API Anahtarı Bağlantısı
+API_ANAHTARI = st.secrets["GEMINI_API_KEY"]
+client = genai.Client(api_key=API_ANAHTARI)
+
+# 4. Sol Menü
+with st.sidebar:
+    st.markdown("""
+    <div class="creep-logo-box">
+        <svg width="36" height="36" viewBox="0 0 100 100" fill="none" xmlns="http://w3.org">
+            <defs>
+                <linearGradient id="neonGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#00F5D4"/>
+                    <stop offset="50%" stop-color="#00BBF9"/>
+                    <stop offset="100%" stop-color="#9B5DE5"/>
+                </linearGradient>
+            </defs>
+            <polygon points="50,5 93,28 93,72 50,95 7,72 7,28" stroke="url(#neonGrad)" stroke-width="6" fill="rgba(0, 245, 212, 0.08)"/>
+            <polygon points="50,22 76,37 76,63 50,78 24,63 24,37" stroke="url(#neonGrad)" stroke-width="3" fill="none"/>
+            <circle cx="50" cy="50" r="10" fill="url(#neonGrad)"/>
+        </svg>
+        <div class="creep-title">CREEP AI</div>
+    </div>
+    """, unsafe_allow_html=True)
+    
+    st.divider()
+    
+    kullanici_adi = st.text_input("Sisteme Kim Giriş Yapıyor?", value="Asaf").strip()
+    if not kullanici_adi:
+        kullanici_adi = "Misafir"
+        
+    dosya_adi = f"hafiza_{kullanici_adi.lower()}.json"
+    st.info(f"Aktif Profil: **{kullanici_adi}**")
+    
+    # Fotoğraf ve PDF Yükleme Alanı
+    st.divider()
+    yuklenen_dosya = st.file_uploader("📎 Fotoğraf veya PDF Yükle", type=["png", "jpg", "jpeg", "webp", "pdf"])
+    
+    st.divider()
+    if st.button("🗑️ Bu Profilin Hafızasını Temizle", use_container_width=True):
+        if os.path.exists(dosya_adi):
+            os.remove(dosya_adi)
+        st.rerun()
+
+    st.markdown('<div class="made-by-footer">Made By <span>Asaf</span></div>', unsafe_allow_html=True)
+
+# 5. Ana Ekran Başlığı
+st.title(f"Creep AI — Merhaba {kullanici_adi}")
+
+# 6. Hafıza Fonksiyonları
+def hafizayi_yukle(dosya):
+    if os.path.exists(dosya):
+        with open(dosya, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return []
+
+def hafizayi_kaydet(dosya, mesajlar):
+    with open(dosya, "w", encoding="utf-8") as f:
+        json.dump(mesajlar, f, ensure_ascii=False, indent=4)
+
+kayitli_mesajlar = hafizayi_yukle(dosya_adi)
+
+# 7. Kişiye Özel Sistem Talimatı
+if kullanici_adi.lower() == "asaf":
+    sistem_talimati = """
+    Senin adın Creep. Seni sıfırdan kodlayan ve geliştiren yapımcın Asaf ile konuşuyorsun.
+    Kendini asla Gemini veya başka bir yapay zeka olarak tanıtma; sen sadece Creep'sin.
+    Asaf'a doğrudan adıyla hitap et, asla üçüncü şahıs gibi bahsetme.
+    Zeki, meraklı, analitik düşünen, yeri geldiğinde ince espriler yapabilen ama laubali olmayan bir sağ kolsun.
+    Olumlu ama gerçekçi ol: Asaf'ın hedeflerini destekle ama boş gaz verme; risk veya mantık hatası varsa dürüstçe söyle ve çözüm öner.
+    """
+else:
+    sistem_talimati = f"""
+    Senin adın Creep. Seni Asaf sıfırdan kodladı ve inşa etti.
+    Şu an yapımcın Asaf'ın ailesinden veya yakın çevresinden biri olan '{kullanici_adi}' ile konuşuyorsun.
+    Kendini asla başka bir yapay zeka olarak tanıtma; sen Asaf'ın geliştirdiği özel asistan Creep'sin.
+    Sıcakkanlı, saygılı, sabırlı ve güven veren bir ton kullan. Teknik terimlere boğmadan sade ve akıcı konuş.
+    Olumlu ama gerçekçi tavsiyeler ver.
+    """
+
+# 8. Eski Mesajları Çizdir
+for mesaj in kayitli_mesajlar:
+    gorsel_rol = "user" if mesaj["role"] == "user" else "assistant"
+    with st.chat_message(gorsel_rol):
+        st.markdown(mesaj["text"])
+
+# 9. Mesaj Yazma ve Dosya Gönderme
+if yeni_mesaj := st.chat_input(f"{kullanici_adi}, Creep'e bir şey yaz..."):
+    with st.chat_message("user"):
+        st.markdown(yeni_mesaj)
+        if yuklenen_dosya:
+            st.caption(f"📎 Eklenen dosya: {yuklenen_dosya.name}")
+        
+    sdk_gecmisi = [
+        types.Content(role=m["role"], parts=[types.Part.from_text(text=m["text"])])
+        for m in kayitli_mesajlar
+    ]
+    
+    chat = client.chats.create(
+        model="gemini-3.5-flash-lite",
+        history=sdk_gecmisi,
+        config=types.GenerateContentConfig(
+            system_instruction=sistem_talimati,
+            temperature=0.8,
+        )
+    )
+    
+    gonderilecek_icerik = [yeni_mesaj]
+    kayit_metni = yeni_mesaj
+    
+    if yuklenen_dosya is not None:
+        if yuklenen_dosya.type == "application/pdf":
+            okuyucu = PdfReader(yuklenen_dosya)
+            pdf_metni = ""
+            for sayfa in okuyucu.pages:
+                pdf_metni += sayfa.extract_text() + "\n"
+            gonderilecek_icerik.append(f"\n[Kullanıcının yüklediği PDF içeriği ({yuklenen_dosya.name})]:\n{pdf_metni[:15000]}")
+            kayit_metni += f" [PDF: {yuklenen_dosya.name}]"
+        else:
+            resim = Image.open(yuklenen_dosya)
+            gonderilecek_icerik.append(resim)
+            kayit_metni += f" [Görsel: {yuklenen_dosya.name}]"
+    
+    with st.chat_message("assistant"):
+        with st.spinner("Creep inceliyor..."):
+            cevap = chat.send_message(gonderilecek_icerik)
+            st.markdown(cevap.text)
+            
+    kayitli_mesajlar.append({"role": "user", "text": kayit_metni})
+    kayitli_mesajlar.append({"role": "model", "text": cevap.text})
+    hafizayi_kaydet(dosya_adi, kayitli_mesajlar)
+
