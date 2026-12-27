@@ -11,7 +11,7 @@ from google.genai import types
 # 1. Sayfa Başlığı ve Ayarları
 st.set_page_config(page_title="CREEP AI", page_icon="💠", layout="centered")
 
-# 2. Fütüristik Tasarım ve Sol Alt İmza Stilleri (CSS)
+# 2. Fütüristik Tasarım, Sol Alt İmza ve Sabit Alt Mikrofon Stilleri (CSS)
 st.markdown("""
 <style>
 @import url('https://googleapis.com');
@@ -50,6 +50,12 @@ st.markdown("""
     -webkit-text-fill-color: transparent;
     font-weight: bold;
 }
+
+/* Mikrofon çubuğunu en alttaki sohbet kutusunun hemen üstüne sabitle */
+[data-testid="stBottom"] [data-testid="stAudioInput"] {
+    max-width: 730px;
+    margin: 0 auto 6px auto;
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -57,7 +63,7 @@ st.markdown("""
 API_ANAHTARI = st.secrets["GEMINI_API_KEY"]
 client = genai.Client(api_key=API_ANAHTARI)
 
-# 4. Sol Menü (Logo, Profil, Sesli Mod ve Hafıza)
+# 4. Sol Menü (Tertemiz: Sadece Logo, Profil ve Hafıza Temizleme)
 with st.sidebar:
     st.markdown("""
     <div class="creep-logo-box">
@@ -87,11 +93,6 @@ with st.sidebar:
     st.info(f"Aktif Profil: **{kullanici_adi}**")
     
     st.divider()
-    # Jarvis Ses Kontrolleri
-    sesli_yanit_aktif = st.toggle("🔊 Sesli Yanıt (Jarvis Modu)", value=True)
-    ses_kaydi = st.audio_input("🎙️ Mikrofonla Konuş")
-    
-    st.divider()
     if st.button("🗑️ Bu Profilin Hafızasını Temizle", use_container_width=True):
         if os.path.exists(dosya_adi):
             os.remove(dosya_adi)
@@ -114,7 +115,6 @@ def hafizayi_kaydet(dosya, mesajlar):
         json.dump(mesajlar, f, ensure_ascii=False, indent=4)
 
 def metni_sese_cevir(metin):
-    # Markdown yıldızlarını temizle ki robot "yıldız yıldız" diye okumasın
     temiz_metin = metin.replace("*", "").replace("#", "").replace("`", "")
     tts = gTTS(text=temiz_metin, lang="tr")
     ses_tamponu = io.BytesIO()
@@ -148,14 +148,21 @@ for mesaj in kayitli_mesajlar:
     with st.chat_message(gorsel_rol):
         st.markdown(mesaj["text"])
 
-# 9. Yazılı veya Sesli Girdiyi Yakala
+# 9. Alttaki Sohbet Çubuğu ve Hemen Üstündeki Sabit Mikrofon Alanı
+with st._bottom:
+    col_mic, col_ses = st.columns([4, 1])
+    with col_mic:
+        ses_kaydi = st.audio_input("🎙️ Mikrofonla konuş", label_visibility="collapsed")
+    with col_ses:
+        sesli_yanit_aktif = st.toggle("🔊 Sesli Yanıt", value=True)
+
 girdi = st.chat_input(
-    f"{kullanici_adi}, Creep'e yaz, dosya ekle veya soldan konuş...",
+    f"{kullanici_adi}, Creep'e yaz, dosya ekle veya yukarıdan konuş...",
     accept_file=True,
     file_type=["png", "jpg", "jpeg", "webp", "pdf"]
 )
 
-# Aynı ses kaydının sayfa yenilenince tekrar gönderilmesini engelle
+# Aynı ses kaydının tekrar gönderilmesini engelle
 yeni_ses_var = False
 if ses_kaydi is not None:
     if st.session_state.get("son_ses") != ses_kaydi.getvalue():
