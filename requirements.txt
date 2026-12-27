@@ -2,4 +2,5 @@ streamlit>=1.52.0
 google-genai
 pypdf
 pillow
+requests
 edge-ttS
