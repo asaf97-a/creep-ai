@@ -1,17 +1,18 @@
 import os
 import io
 import json
+import asyncio
+import edge_tts
 import streamlit as st
 from PIL import Image
 from pypdf import PdfReader
-from gtts import gTTS
 from google import genai
 from google.genai import types
 
 # 1. Sayfa Başlığı ve Ayarları
 st.set_page_config(page_title="CREEP AI", page_icon="💠", layout="centered")
 
-# 2. Fütüristik Tasarım ve Gemini Tarzı Oval Sohbet Çubuğu Stilleri (CSS)
+# 2. Fütüristik Tasarım, Sol Alt İmza ve Hap Şeklinde Modern Sohbet Çubuğu Stilleri (CSS)
 st.markdown("""
 <style>
 @import url('https://googleapis.com');
@@ -51,12 +52,11 @@ st.markdown("""
     font-weight: bold;
 }
 
-/* Sohbet çubuğunu tam Gemini'deki gibi koyu oval hap şekline getirme */
+/* Sohbet çubuğunu tam oval/hap (pill) tasarımına çevir */
 [data-testid="stChatInput"] > div {
-    border-radius: 30px !important;
-    background-color: #1e1f20 !important;
-    border: 1px solid #333537 !important;
-    padding: 4px 10px !important;
+    border-radius: 28px !important;
+    padding-left: 8px !important;
+    padding-right: 8px !important;
 }
 </style>
 """, unsafe_allow_html=True)
@@ -65,7 +65,7 @@ st.markdown("""
 API_ANAHTARI = st.secrets["GEMINI_API_KEY"]
 client = genai.Client(api_key=API_ANAHTARI)
 
-# 4. Sol Menü (Tertemiz: Sadece Logo, Profil ve Hafıza Temizleme)
+# 4. Sol Menü (HUD Düzeni Korundu)
 with st.sidebar:
     st.markdown("""
     <div class="creep-logo-box">
@@ -95,6 +95,9 @@ with st.sidebar:
     st.info(f"Aktif Profil: **{kullanici_adi}**")
     
     st.divider()
+    sesli_yanit_aktif = st.toggle("🔊 Sesli Yanıt", value=True)
+    
+    st.divider()
     if st.button("🗑️ Bu Profilin Hafızasını Temizle", use_container_width=True):
         if os.path.exists(dosya_adi):
             os.remove(dosya_adi)
@@ -105,7 +108,7 @@ with st.sidebar:
 # 5. Ana Ekran Başlığı
 st.title(f"Creep AI — Merhaba {kullanici_adi}")
 
-# 6. Hafıza ve Ses Üretme Fonksiyonları
+# 6. Hafıza ve Gerçekçi Nöral Ses Üretme Fonksiyonları
 def hafizayi_yukle(dosya):
     if os.path.exists(dosya):
         with open(dosya, "r", encoding="utf-8") as f:
@@ -116,13 +119,23 @@ def hafizayi_kaydet(dosya, mesajlar):
     with open(dosya, "w", encoding="utf-8") as f:
         json.dump(mesajlar, f, ensure_ascii=False, indent=4)
 
+async def _ses_uret_async(metin):
+    # Karizmatik ve akıcı Türkçe yapay zeka sesi (AhmetNeural)
+    iletisim = edge_tts.Communicate(metin, "tr-TR-AhmetNeural", rate="+5%")
+    ses_verisi = b""
+    async for parca in iletisim.stream():
+        if parca["type"] == "audio":
+            ses_verisi += parca["data"]
+    return ses_verisi
+
 def metni_sese_cevir(metin):
     temiz_metin = metin.replace("*", "").replace("#", "").replace("`", "")
-    tts = gTTS(text=temiz_metin, lang="tr")
-    ses_tamponu = io.BytesIO()
-    tts.write_to_fp(ses_tamponu)
-    ses_tamponu.seek(0)
-    return ses_tamponu
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        return loop.run_until_complete(_ses_uret_async(temiz_metin))
+    finally:
+        loop.close()
 
 kayitli_mesajlar = hafizayi_yukle(dosya_adi)
 
@@ -150,31 +163,37 @@ for mesaj in kayitli_mesajlar:
     with st.chat_message(gorsel_rol):
         st.markdown(mesaj["text"])
 
-# 9. Tam Gemini Tarzı Tek Çubuk: Solda (+), Ortada "Creep'e sorun", Sağda Mikrofon (🎙️)
+# 9. Tek Parça Modern Sohbet Çubuğu (+ Dosya | "Creep'e sorun" | 🎙️ Mikrofon)
 girdi = st.chat_input(
     "Creep'e sorun",
     accept_file=True,
-    file_type=["png", "jpg", "jpeg", "webp", "pdf"],
-    accept_audio=True
+    accept_audio=True,
+    file_type=["png", "jpg", "jpeg", "webp", "pdf"]
 )
 
 if girdi:
     gonderilecek_icerik = []
-    ses_kaydi = getattr(girdi, "audio", None)
     yuklenen_dosya = girdi.files[0] if girdi.files else None
-    yazi = girdi.text if girdi.text else ""
+    ses_kaydi = girdi.audio
+    yeni_mesaj = girdi.text.strip() if girdi.text else ""
+
+    if ses_kaydi and not yeni_mesaj:
+        ekran_mesaji = "🎙️ *[Sesli mesaj gönderildi]*"
+        kayit_metni = "[Sesli mesaj]"
+        gonderilecek_icerik.append("Kullanıcı sana sesli bir mesaj gönderdi. Söylediklerini dikkatle dinle ve doğrudan yanıt ver.")
+    elif yeni_mesaj:
+        ekran_mesaji = yeni_mesaj
+        kayit_metni = yeni_mesaj
+        gonderilecek_icerik.append(yeni_mesaj)
+    else:
+        ekran_mesaji = "Bu dosyayı incele."
+        kayit_metni = "Bu dosyayı incele."
+        gonderilecek_icerik.append("Bu dosyayı incele.")
 
     if ses_kaydi is not None:
-        ekran_mesaji = yazi if yazi else "🎙️ *[Sesli mesaj gönderildi]*"
-        kayit_metni = yazi if yazi else "[Sesli mesaj]"
-        gonderilecek_icerik.append(yazi if yazi else "Kullanıcı sana sesli bir mesaj gönderdi. Söylediklerini dikkatle dinle ve doğrudan yanıt ver.")
         gonderilecek_icerik.append(
             types.Part.from_bytes(data=ses_kaydi.getvalue(), mime_type="audio/wav")
         )
-    else:
-        ekran_mesaji = yazi if yazi else "Bu dosyayı incele."
-        kayit_metni = ekran_mesaji
-        gonderilecek_icerik.append(ekran_mesaji)
 
     if yuklenen_dosya is not None:
         if yuklenen_dosya.type == "application/pdf":
@@ -193,7 +212,7 @@ if girdi:
         st.markdown(ekran_mesaji)
         if yuklenen_dosya:
             st.caption(f"📎 Eklenen dosya: {yuklenen_dosya.name}")
-
+        
     sdk_gecmisi = [
         types.Content(role=m["role"], parts=[types.Part.from_text(text=m["text"])])
         for m in kayitli_mesajlar
@@ -212,8 +231,7 @@ if girdi:
         with st.spinner("Creep düşünüyor..."):
             cevap = chat.send_message(gonderilecek_icerik)
             st.markdown(cevap.text)
-            # Sadece sesle sorduysan otomatik sesli cevap verir (yazıyla yazdıysan sessiz kalır)
-            if ses_kaydi is not None:
+            if sesli_yanit_aktif:
                 ses_verisi = metni_sese_cevir(cevap.text)
                 st.audio(ses_verisi, format="audio/mp3", autoplay=True)
             
