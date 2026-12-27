@@ -7,7 +7,7 @@ from google import genai
 from google.genai import types
 
 # 1. Sayfa Başlığı ve Ayarları
-st.set_page_config(page_title="Creep AI", page_icon="💠", layout="centered")
+st.set_page_config(page_title="CREEP AI", page_icon="💠", layout="centered")
 
 # 2. Fütüristik Tasarım ve Sol Alt İmza Stilleri (CSS)
 st.markdown("""
@@ -55,7 +55,7 @@ st.markdown("""
 API_ANAHTARI = st.secrets["GEMINI_API_KEY"]
 client = genai.Client(api_key=API_ANAHTARI)
 
-# 4. Sol Menü
+# 4. Sol Menü (Sadece Logo, Profil Seçimi ve Hafıza Temizleme - Tertemiz!)
 with st.sidebar:
     st.markdown("""
     <div class="creep-logo-box">
@@ -83,10 +83,6 @@ with st.sidebar:
         
     dosya_adi = f"hafiza_{kullanici_adi.lower()}.json"
     st.info(f"Aktif Profil: **{kullanici_adi}**")
-    
-    # Fotoğraf ve PDF Yükleme Alanı
-    st.divider()
-    yuklenen_dosya = st.file_uploader("📎 Fotoğraf veya PDF Yükle", type=["png", "jpg", "jpeg", "webp", "pdf"])
     
     st.divider()
     if st.button("🗑️ Bu Profilin Hafızasını Temizle", use_container_width=True):
@@ -136,8 +132,17 @@ for mesaj in kayitli_mesajlar:
     with st.chat_message(gorsel_rol):
         st.markdown(mesaj["text"])
 
-# 9. Mesaj Yazma ve Dosya Gönderme
-if yeni_mesaj := st.chat_input(f"{kullanici_adi}, Creep'e bir şey yaz..."):
+# 9. Sohbet Çubuğu İçi Dosya Yüklemeli Modern Giriş Kutusu
+girdi = st.chat_input(
+    f"{kullanici_adi}, Creep'e bir şey yaz veya dosya ekle...",
+    accept_file=True,
+    file_type=["png", "jpg", "jpeg", "webp", "pdf"]
+)
+
+if girdi:
+    yeni_mesaj = girdi.text if girdi.text else "Bu dosyayı incele."
+    yuklenen_dosya = girdi.files[0] if girdi.files else None
+
     with st.chat_message("user"):
         st.markdown(yeni_mesaj)
         if yuklenen_dosya:
@@ -181,4 +186,3 @@ if yeni_mesaj := st.chat_input(f"{kullanici_adi}, Creep'e bir şey yaz..."):
     kayitli_mesajlar.append({"role": "user", "text": kayit_metni})
     kayitli_mesajlar.append({"role": "model", "text": cevap.text})
     hafizayi_kaydet(dosya_adi, kayitli_mesajlar)
-
