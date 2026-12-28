@@ -98,7 +98,7 @@ with st.sidebar:
 
     st.divider()
     sesli_yanit_aktif = st.toggle("🔊 Sesli Yanıt (Jarvis)", value=True)
-    canli_arama_aktif = st.toggle("🌐 Canlı İnternet Araması", value=True)
+    canli_arama_aktif = True
 
     st.divider()
     if st.button("🗑️ Bu Profilin Hafızasını Temizle", use_container_width=True):
