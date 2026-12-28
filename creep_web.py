@@ -112,7 +112,7 @@ st.markdown("""
 # 3. API Anahtarı Bağlantısı
 API_ANAHTARI = st.secrets["GEMINI_API_KEY"]
 client = genai.Client(api_key=API_ANAHTARI)
-MODELLER = ["gemini-3.5-flash-lite", "gemini-2.5-flash"]
+MODELLER = ["gemini-3.5-flash-lite"]
 
 # 4. Sol Menü
 with st.sidebar:
