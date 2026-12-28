@@ -4,3 +4,4 @@ pypdf
 pillow
 requests
 edge-tts
+ddgs
