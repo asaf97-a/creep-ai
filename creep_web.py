@@ -224,19 +224,26 @@ def hava_durumu_getir(mesaj=""):
 def web_ara(sorgu, limit=5):
     try:
         yil = datetime.now().year
-        guncel_sorgu = sorgu if str(yil) in sorgu else f"{sorgu} {yil}"
-        with DDGS() as ddgs:
-            sonuclar = list(ddgs.text(guncel_sorgu, region="tr-tr", timelimit="y", max_results=limit))
-            if not sonuclar:
-                sonuclar = list(ddgs.text(guncel_sorgu, region="tr-tr", max_results=limit))
-        if not sonuclar:
-            return ""
+        temiz = sorgu.lower().replace("peki", "").replace("şuan", "").replace("şu an", "").strip()
+        guncel_sorgu = temiz if str(yil) in temiz else f"{temiz} {yil}"
         satirlar = []
-        for s in sonuclar:
-            baslik = s.get("title", "")
-            ozet = s.get("body", "")
-            if baslik or ozet:
-                satirlar.append(f"- {baslik}: {ozet}")
+        with DDGS() as ddgs:
+            # 1) Önce son 1 yılın web sonuçlarını al
+            sonuclar = list(ddgs.text(guncel_sorgu, region="tr-tr", timelimit="y", max_results=limit))
+            for s in sonuclar:
+                baslik = s.get("title", "")
+                ozet = s.get("body", "")
+                if baslik or ozet:
+                    satirlar.append(f"- [WEB] {baslik}: {ozet}")
+
+            # 2) Boşsa eski yıllara düşmek yerine güncel haberlerde ara (tarihli gelir)
+            if not satirlar:
+                haberler = list(ddgs.news(guncel_sorgu, region="tr-tr", timelimit="y", max_results=limit))
+                for h in haberler:
+                    tarih = h.get("date", "")
+                    baslik = h.get("title", "")
+                    ozet = h.get("body", "")
+                    satirlar.append(f"- [HABER {tarih}] {baslik}: {ozet}")
         return "\n".join(satirlar)
     except Exception:
         return ""
@@ -247,7 +254,6 @@ async def _yedek_ses_async(metin):
         if parca["type"] == "audio":
             ses_verisi += parca["data"]
     return ses_verisi
-
 def metni_sese_cevir(metin):
     temiz_metin = metin.replace("*", "").replace("#", "").replace("`", "")
 
