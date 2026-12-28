@@ -332,7 +332,7 @@ else:
     Sıcakkanlı, saygılı, sabırlı ve güven veren bir ton kullan. Teknik terimlere boğmadan sade ve akıcı konuş.
     Olumlu ama gerçekçi tavsiyeler ver.
     """
-```[cite: 19]
+
 
 
 
