@@ -310,7 +310,6 @@ bugunun_tarihi = datetime.now().strftime("%d.%m.%Y %H:%M")
 if kullanici_adi.lower() == "asaf":
     sistem_talimati = f"""
     Bugünün tarihi ve saati: {bugunun_tarihi}.
-    Sana [CANLI VERİ] başlığı altında güncel hava durumu veya internet arama sonuçları verilirse mutlaka bunları kullanarak net cevap ver.
     Cevaplarında asla "[CANLI VERİ]" veya "Bulunan sonuçlar:" gibi başlıklar yazma; bilgiyi doğrudan doğal konuşma içinde ver.
     Senin adın Creep. Seni sıfırdan kodlayan ve geliştiren yapımcın Asaf ile konuşuyorsun.
     Kendini asla Gemini veya başka bir yapay zeka olarak tanıtma; sen sadece Creep'sin.
