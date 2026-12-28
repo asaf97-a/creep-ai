@@ -7,6 +7,7 @@ import edge_tts
 import streamlit as st
 from PIL import Image
 from pypdf import PdfReader
+from ddgs import DDGS
 from google import genai
 from google.genai import types
 
@@ -97,7 +98,7 @@ with st.sidebar:
 
     st.divider()
     sesli_yanit_aktif = st.toggle("🔊 Sesli Yanıt (Jarvis)", value=True)
-    canli_arama_aktif = st.toggle("🌐 Canlı İnternet Araması", value=False)
+    canli_arama_aktif = st.toggle("🌐 Canlı İnternet Araması", value=True)
 
     st.divider()
     if st.button("🗑️ Bu Profilin Hafızasını Temizle", use_container_width=True):
@@ -110,7 +111,7 @@ with st.sidebar:
 # 5. Ana Ekran Başlığı
 st.title(f"Creep AI — Merhaba {kullanici_adi}")
 
-# 6. Hafıza, Ses ve Model Motoru
+# 6. Hafıza, Ses ve Canlı Veri Motorları
 def hafizayi_yukle(dosya):
     if os.path.exists(dosya):
         try:
@@ -123,6 +124,48 @@ def hafizayi_yukle(dosya):
 def hafizayi_kaydet(dosya, mesajlar):
     with open(dosya, "w", encoding="utf-8") as f:
         json.dump(mesajlar, f, ensure_ascii=False, indent=4)
+
+def hava_durumu_getir():
+    try:
+        url = (
+            "https://api.open-meteo.com/v1/forecast"
+            "?latitude=41.0392&longitude=28.8567"
+            "&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code"
+            "&timezone=Europe%2FIstanbul"
+        )
+        veri = requests.get(url, timeout=6).json()["current"]
+        sicaklik = veri.get("temperature_2m")
+        nem = veri.get("relative_humidity_2m")
+        ruzgar = veri.get("wind_speed_10m")
+        kod = veri.get("weather_code", 0)
+        aciklama = {
+            0: "Açık / Güneşli",
+            1: "Az bulutlu", 2: "Parçalı bulutlu", 3: "Kapalı / Bulutlu",
+            45: "Sisli", 48: "Kırağılı sisli",
+            51: "Hafif çiseleme", 53: "Çiseleme", 55: "Yoğun çiseleme",
+            61: "Hafif yağmurlu", 63: "Yağmurlu", 65: "Şiddetli yağmurlu",
+            71: "Hafif karlı", 73: "Karlı", 75: "Yoğun karlı",
+            80: "Hafif sağanak", 81: "Sağanak yağışlı", 95: "Gök gürültülü sağanak",
+        }.get(kod, "Değişken")
+        return f"Bağcılar/İstanbul anlık hava durumu: {sicaklik}°C, {aciklama}, nem %{nem}, rüzgar {ruzgar} km/s."
+    except Exception:
+        return ""
+
+def web_ara(sorgu, limit=4):
+    try:
+        with DDGS() as ddgs:
+            sonuclar = list(ddgs.text(sorgu, max_results=limit))
+        if not sonuclar:
+            return ""
+        satirlar = []
+        for s in sonuclar:
+            baslik = s.get("title", "")
+            ozet = s.get("body", "")
+            if baslik or ozet:
+                satirlar.append(f"- {baslik}: {ozet}")
+        return "\n".join(satirlar)
+    except Exception:
+        return ""
 
 async def _yedek_ses_async(metin):
     iletisim = edge_tts.Communicate(metin, "tr-TR-AhmetNeural", rate="+5%")
@@ -169,25 +212,21 @@ def metni_sese_cevir(metin):
     finally:
         loop.close()
 
-def cevap_al(icerik, gecmis, talimat, arama_acik):
+def cevap_al(icerik, gecmis, talimat):
     son_hata = None
-    arac_secenekleri = [[types.Tool(google_search=types.GoogleSearch())], None] if arama_acik else [None]
-
     for model_adi in MODELLER:
-        for araclar in arac_secenekleri:
-            try:
-                chat = client.chats.create(
-                    model=model_adi,
-                    history=gecmis,
-                    config=types.GenerateContentConfig(
-                        system_instruction=talimat,
-                        temperature=0.8,
-                        tools=araclar,
-                    ),
-                )
-                return chat.send_message(icerik), model_adi, (araclar is not None)
-            except Exception as e:
-                son_hata = e
+        try:
+            chat = client.chats.create(
+                model=model_adi,
+                history=gecmis,
+                config=types.GenerateContentConfig(
+                    system_instruction=talimat,
+                    temperature=0.8,
+                ),
+            )
+            return chat.send_message(icerik), model_adi
+        except Exception as e:
+            son_hata = e
     raise son_hata
 
 kayitli_mesajlar = hafizayi_yukle(dosya_adi)
@@ -198,7 +237,7 @@ bugunun_tarihi = datetime.now().strftime("%d.%m.%Y %H:%M")
 if kullanici_adi.lower() == "asaf":
     sistem_talimati = f"""
     Bugünün tarihi ve saati: {bugunun_tarihi}.
-    Güncel olaylar, haberler, tarihler veya canlı bilgi sorulursa ve arama aracı açıksa mutlaka kullan.
+    Sana [CANLI VERİ] başlığı altında güncel hava durumu veya internet arama sonuçları verilirse mutlaka bunları kullanarak net cevap ver.
     Senin adın Creep. Seni sıfırdan kodlayan ve geliştiren yapımcın Asaf ile konuşuyorsun.
     Kendini asla Gemini veya başka bir yapay zeka olarak tanıtma; sen sadece Creep'sin.
     Asaf'a doğrudan adıyla hitap et, asla üçüncü şahıs gibi bahsetme.
@@ -208,7 +247,7 @@ if kullanici_adi.lower() == "asaf":
 else:
     sistem_talimati = f"""
     Bugünün tarihi ve saati: {bugunun_tarihi}.
-    Güncel olaylar, haberler, tarihler veya canlı bilgi sorulursa ve arama aracı açıksa mutlaka kullan.
+    Sana [CANLI VERİ] başlığı altında güncel hava durumu veya internet arama sonuçları verilirse mutlaka bunları kullanarak net cevap ver.
     Senin adın Creep. Seni Asaf sıfırdan kodladı ve inşa etti.
     Şu an yapımcın Asaf'ın ailesinden veya yakın çevresinden biri olan '{kullanici_adi}' ile konuşuyorsun.
     Kendini asla başka bir yapay zeka olarak tanıtma; sen Asaf'ın geliştirdiği özel asistan Creep'sin.
@@ -267,6 +306,22 @@ if girdi:
             gonderilecek_icerik.append(resim)
             kayit_metni += f" [Görsel: {yuklenen_dosya.name}]"
 
+    # Canlı veri enjeksiyonu (Hava durumu + DuckDuckGo)
+    ek_baglam = []
+    if canli_arama_aktif and yeni_mesaj:
+        kucuk = yeni_mesaj.lower()
+        if any(k in kucuk for k in ["hava", "sıcaklık", "yağmur", "kar", "derece", "rüzgar"]):
+            hava = hava_durumu_getir()
+            if hava:
+                ek_baglam.append(hava)
+        else:
+            arama_sonucu = web_ara(yeni_mesaj)
+            if arama_sonucu:
+                ek_baglam.append(f"Güncel web arama sonuçları:\n{arama_sonucu}")
+
+    if ek_baglam:
+        gonderilecek_icerik.append("\n[CANLI VERİ]:\n" + "\n\n".join(ek_baglam))
+
     with st.chat_message("user"):
         st.markdown(ekran_mesaji)
         if yuklenen_dosya:
@@ -281,17 +336,13 @@ if girdi:
     with st.chat_message("assistant"):
         with st.spinner("Creep düşünüyor..."):
             try:
-                cevap, aktif_model, arama_kullanildi = cevap_al(
-                    gonderilecek_icerik, sdk_gecmisi, sistem_talimati, canli_arama_aktif
-                )
+                cevap, aktif_model = cevap_al(gonderilecek_icerik, sdk_gecmisi, sistem_talimati)
             except Exception as e:
                 st.error(f"API Hatası: {e}")
                 st.stop()
 
             yanit_metni = cevap.text or "Yanıt üretilemedi."
             st.markdown(yanit_metni)
-            if canli_arama_aktif and not arama_kullanildi:
-                st.caption(f"⚠️ Canlı arama yanıt vermedi, aramasız moda geçildi ({aktif_model}).")
             if sesli_yanit_aktif:
                 ses_verisi = metni_sese_cevir(yanit_metni)
                 if ses_verisi:
