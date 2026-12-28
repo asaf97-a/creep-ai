@@ -113,7 +113,18 @@ st.markdown("""
 API_ANAHTARI = st.secrets["GEMINI_API_KEY"]
 client = genai.Client(api_key=API_ANAHTARI)
 MODELLER = ["gemini-3.5-flash-lite"]
+def sohbetleri_yukle(dosya):
+    if os.path.exists(dosya):
+        try:
+            with open(dosya, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+    return {}
 
+def sohbetleri_kaydet(dosya, sohbetler):
+    with open(dosya, "w", encoding="utf-8") as f:
+        json.dump(sohbetler, f, ensure_ascii=False, indent=2)
 # 4. Sol Menü
 with st.sidebar:
     st.markdown("""
@@ -140,17 +151,45 @@ with st.sidebar:
     if not kullanici_adi:
         kullanici_adi = "Misafir"
 
-    dosya_adi = f"hafiza_{kullanici_adi.lower()}.json"
-    st.info(f"Aktif Profil: **{kullanici_adi}**")
+   dosya_adi = f"sohbetler_{kullanici_adi.lower()}.json"
+    sohbetler = sohbetleri_yukle(dosya_adi)
+
+    # Aktif sohbeti belirle
+    if "aktif_sohbet" not in st.session_state or st.session_state.aktif_sohbet not in sohbetler:
+        if sohbetler:
+            st.session_state.aktif_sohbet = list(sohbetler.keys())[0]
+        else:
+            yeni_id = datetime.now().strftime("%Y%m%d%H%M%S")
+            sohbetler[yeni_id] = {"baslik": "Yeni Sohbet", "mesajlar": []}
+            st.session_state.aktif_sohbet = yeni_id
+            sohbetleri_kaydet(dosya_adi, sohbetler)
+
+    st.divider()
+
+    # Yeni Sohbet Butonu
+    if st.button("➕ Yeni Sohbet", use_container_width=True, type="primary"):
+        yeni_id = datetime.now().strftime("%Y%m%d%H%M%S%f")
+        sohbetler = {yeni_id: {"baslik": "Yeni Sohbet", "mesajlar": []}, **sohbetler}
+        st.session_state.aktif_sohbet = yeni_id
+        sohbetleri_kaydet(dosya_adi, sohbetler)
+        st.rerun()
+
+    st.caption("Sohbetler")
+    for sid, veri in sohbetler.items():
+        secili = (sid == st.session_state.aktif_sohbet)
+        if st.button(veri["baslik"], key=f"chat_{sid}", use_container_width=True, type="secondary" if not secili else "primary"):
+            st.session_state.aktif_sohbet = sid
+            st.rerun()
 
     st.divider()
     sesli_yanit_aktif = st.toggle("🔊 Sesli Yanıt (Jarvis)", value=True)
     canli_arama_aktif = True
 
     st.divider()
-    if st.button("🗑️ Bu Profilin Hafızasını Temizle", use_container_width=True):
-        if os.path.exists(dosya_adi):
-            os.remove(dosya_adi)
+    if st.button("🗑️ Bu Sohbeti Sil", use_container_width=True):
+        sohbetler.pop(st.session_state.aktif_sohbet, None)
+        sohbetleri_kaydet(dosya_adi, sohbetler)
+        st.session_state.pop("aktif_sohbet", None)
         st.rerun()
 
     st.markdown('<div class="made-by-footer">Made By <span>Asaf</span></div>', unsafe_allow_html=True)
@@ -159,14 +198,7 @@ with st.sidebar:
 st.title(f"Creep AI — Merhaba {kullanici_adi}")
 
 # 6. Hafıza, Ses ve Canlı Veri Motorları
-def hafizayi_yukle(dosya):
-    if os.path.exists(dosya):
-        try:
-            with open(dosya, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return []
-    return []
+
 
 def hafizayi_kaydet(dosya, mesajlar):
     with open(dosya, "w", encoding="utf-8") as f:
@@ -308,7 +340,7 @@ def cevap_al(icerik, gecmis, talimat):
             son_hata = e
     raise son_hata
 
-kayitli_mesajlar = hafizayi_yukle(dosya_adi)
+kayitli_mesajlar = sohbetler[st.session_state.aktif_sohbet]["mesajlar"]
 
 # 7. Güncel Tarihli Sistem Talimatı
 bugunun_tarihi = datetime.now().strftime("%d.%m.%Y %H:%M")
@@ -437,4 +469,8 @@ if girdi:
 
     kayitli_mesajlar.append({"role": "user", "text": kayit_metni})
     kayitli_mesajlar.append({"role": "model", "text": yanit_metni})
-    hafizayi_kaydet(dosya_adi, kayitli_mesajlar)
+    aktif = sohbetler[st.session_state.aktif_sohbet]
+        if aktif["baslik"] == "Yeni Sohbet":
+            aktif["baslik"] = (kayit_metni[:28] + "...") if len(kayit_metni) > 28 else kayit_metni
+        aktif["mesajlar"] = kayitli_mesajlar
+        sohbetleri_kaydet(dosya_adi, sohbetler)
