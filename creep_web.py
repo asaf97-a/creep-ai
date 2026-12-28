@@ -174,10 +174,14 @@ def hava_durumu_getir(mesaj=""):
     except Exception:
         return ""
 
-def web_ara(sorgu, limit=4):
+def web_ara(sorgu, limit=5):
     try:
+        yil = datetime.now().year
+        guncel_sorgu = sorgu if str(yil) in sorgu else f"{sorgu} {yil}"
         with DDGS() as ddgs:
-            sonuclar = list(ddgs.text(sorgu, max_results=limit))
+            sonuclar = list(ddgs.text(guncel_sorgu, region="tr-tr", timelimit="y", max_results=limit))
+            if not sonuclar:
+                sonuclar = list(ddgs.text(guncel_sorgu, region="tr-tr", max_results=limit))
         if not sonuclar:
             return ""
         satirlar = []
@@ -189,7 +193,6 @@ def web_ara(sorgu, limit=4):
         return "\n".join(satirlar)
     except Exception:
         return ""
-
 async def _yedek_ses_async(metin):
     iletisim = edge_tts.Communicate(metin, "tr-TR-AhmetNeural", rate="+5%")
     ses_verisi = b""
