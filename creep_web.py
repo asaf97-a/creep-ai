@@ -334,7 +334,7 @@ if girdi:
     if canli_arama_aktif and yeni_mesaj:
         kucuk = yeni_mesaj.lower()
         if any(k in kucuk for k in ["hava", "sıcaklık", "yağmur", "kar", "derece", "rüzgar"]):
-            hava = hava_durumu_getir()
+            hava = hava_durumu_getir(yeni_mesaj)
             if hava:
                 ek_baglam.append(hava)
         else:
