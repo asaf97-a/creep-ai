@@ -1,6 +1,7 @@
 import os
 import json
 import asyncio
+from datetime import datetime
 import requests
 import edge_tts
 import streamlit as st
@@ -12,10 +13,10 @@ from google.genai import types
 # 1. Sayfa Başlığı ve Ayarları
 st.set_page_config(page_title="CREEP AI", page_icon="💠", layout="centered")
 
-# 2. Fütüristik Tasarım, Sol Alt İmza ve Hap Şeklinde Modern Sohbet Çubuğu Stilleri (CSS)
+# 2. Fütüristik Tasarım ve CSS
 st.markdown("""
 <style>
-@import url('https://googleapis.com');
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@600;900&display=swap');
 
 .creep-logo-box {
     display: flex;
@@ -52,7 +53,6 @@ st.markdown("""
     font-weight: bold;
 }
 
-/* Sohbet çubuğunu tam oval/hap (pill) tasarımına çevir */
 [data-testid="stChatInput"] > div {
     border-radius: 28px !important;
     padding-left: 8px !important;
@@ -65,11 +65,11 @@ st.markdown("""
 API_ANAHTARI = st.secrets["GEMINI_API_KEY"]
 client = genai.Client(api_key=API_ANAHTARI)
 
-# 4. Sol Menü (HUD Düzeni Korundu)
+# 4. Sol Menü
 with st.sidebar:
     st.markdown("""
     <div class="creep-logo-box">
-        <svg width="36" height="36" viewBox="0 0 100 100" fill="none" xmlns="http://w3.org">
+        <svg width="36" height="36" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
             <defs>
                 <linearGradient id="neonGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                     <stop offset="0%" stop-color="#00F5D4"/>
@@ -96,6 +96,7 @@ with st.sidebar:
     
     st.divider()
     sesli_yanit_aktif = st.toggle("🔊 Sesli Yanıt (Jarvis)", value=True)
+    canli_arama_aktif = st.toggle("🌐 Canlı İnternet Araması", value=True)
     
     st.divider()
     if st.button("🗑️ Bu Profilin Hafızasını Temizle", use_container_width=True):
@@ -108,7 +109,7 @@ with st.sidebar:
 # 5. Ana Ekran Başlığı
 st.title(f"Creep AI — Merhaba {kullanici_adi}")
 
-# 6. Hafıza ve Gerçek J.A.R.V.I.S. (ElevenLabs + Yedek Edge-TTS) Ses Motoru
+# 6. Hafıza ve Ses Motoru
 def hafizayi_yukle(dosya):
     if os.path.exists(dosya):
         with open(dosya, "r", encoding="utf-8") as f:
@@ -130,12 +131,11 @@ async def _yedek_ses_async(metin):
 def metni_sese_cevir(metin):
     temiz_metin = metin.replace("*", "").replace("#", "").replace("`", "")
     
-    # 1. Önce ElevenLabs J.A.R.V.I.S. Sesini Kullan
     eleven_key = st.secrets.get("ELEVENLABS_API_KEY", "")
     voice_id = st.secrets.get("JARVIS_VOICE_ID", "")
     
     if eleven_key and voice_id:
-        url = f"https://elevenlabs.io{voice_id}"
+        url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
         headers = {
             "Accept": "audio/mpeg",
             "Content-Type": "application/json",
@@ -156,7 +156,6 @@ def metni_sese_cevir(metin):
         except Exception:
             pass
 
-    # 2. Kota dolarsa veya hata olursa yedek olarak AhmetNeural çalışır
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
@@ -166,9 +165,13 @@ def metni_sese_cevir(metin):
 
 kayitli_mesajlar = hafizayi_yukle(dosya_adi)
 
-# 7. Kişiye Özel Sistem Talimatı
+# 7. Güncel Tarihli Sistem Talimatı
+bugunun_tarihi = datetime.now().strftime("%d.%m.%Y %H:%M")
+
 if kullanici_adi.lower() == "asaf":
-    sistem_talimati = """
+    sistem_talimati = f"""
+    Bugünün tarihi ve saati: {bugunun_tarihi}.
+    Güncel olaylar, haberler, tarihler veya canlı bilgi sorulursa mutlaka Google araması aracını kullan.
     Senin adın Creep. Seni sıfırdan kodlayan ve geliştiren yapımcın Asaf ile konuşuyorsun.
     Kendini asla Gemini veya başka bir yapay zeka olarak tanıtma; sen sadece Creep'sin.
     Asaf'a doğrudan adıyla hitap et, asla üçüncü şahıs gibi bahsetme.
@@ -177,6 +180,8 @@ if kullanici_adi.lower() == "asaf":
     """
 else:
     sistem_talimati = f"""
+    Bugünün tarihi ve saati: {bugunun_tarihi}.
+    Güncel olaylar, haberler, tarihler veya canlı bilgi sorulursa mutlaka Google araması aracını kullan.
     Senin adın Creep. Seni Asaf sıfırdan kodladı ve inşa etti.
     Şu an yapımcın Asaf'ın ailesinden veya yakın çevresinden biri olan '{kullanici_adi}' ile konuşuyorsun.
     Kendini asla başka bir yapay zeka olarak tanıtma; sen Asaf'ın geliştirdiği özel asistan Creep'sin.
@@ -190,7 +195,7 @@ for mesaj in kayitli_mesajlar:
     with st.chat_message(gorsel_rol):
         st.markdown(mesaj["text"])
 
-# 9. Tek Parça Modern Sohbet Çubuğu (+ Dosya | "Creep'e sorun" | 🎙️ Mikrofon)
+# 9. Modern Sohbet Çubuğu
 girdi = st.chat_input(
     "Creep'e sorun",
     accept_file=True,
@@ -227,7 +232,7 @@ if girdi:
             okuyucu = PdfReader(yuklenen_dosya)
             pdf_metni = ""
             for sayfa in okuyucu.pages:
-                pdf_metni += sayfa.extract_text() + "\n"
+                pdf_metni += (sayfa.extract_text() or "") + "\n"
             gonderilecek_icerik.append(f"\n[Kullanıcının yüklediği PDF içeriği ({yuklenen_dosya.name})]:\n{pdf_metni[:15000]}")
             kayit_metni += f" [PDF: {yuklenen_dosya.name}]"
         else:
@@ -245,23 +250,28 @@ if girdi:
         for m in kayitli_mesajlar
     ]
     
+    araclar = [types.Tool(google_search=types.GoogleSearch())] if canli_arama_aktif else None
+    
     chat = client.chats.create(
         model="gemini-3.5-flash-lite",
         history=sdk_gecmisi,
         config=types.GenerateContentConfig(
             system_instruction=sistem_talimati,
             temperature=0.8,
+            tools=araclar,
         )
     )
     
     with st.chat_message("assistant"):
         with st.spinner("Creep düşünüyor..."):
             cevap = chat.send_message(gonderilecek_icerik)
-            st.markdown(cevap.text)
+            yanit_metni = cevap.text or "Yanıt üretilemedi."
+            st.markdown(yanit_metni)
             if sesli_yanit_aktif:
-                ses_verisi = metni_sese_cevir(cevap.text)
-                st.audio(ses_verisi, format="audio/mp3", autoplay=True)
+                ses_verisi = metni_sese_cevir(yanit_metni)
+                if ses_verisi:
+                    st.audio(ses_verisi, format="audio/mp3", autoplay=True)
             
     kayitli_mesajlar.append({"role": "user", "text": kayit_metni})
-    kayitli_mesajlar.append({"role": "model", "text": cevap.text})
+    kayitli_mesajlar.append({"role": "model", "text": yanit_metni})
     hafizayi_kaydet(dosya_adi, kayitli_mesajlar)
