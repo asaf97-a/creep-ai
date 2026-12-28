@@ -151,7 +151,7 @@ with st.sidebar:
     if not kullanici_adi:
         kullanici_adi = "Misafir"
 
-   dosya_adi = f"sohbetler_{kullanici_adi.lower()}.json"
+   dosya_adi = f"sohbetler_{kullanici_adi.lower()}.json
     sohbetler = sohbetleri_yukle(dosya_adi)
 
     # Aktif sohbeti belirle
