@@ -125,13 +125,36 @@ def hafizayi_kaydet(dosya, mesajlar):
     with open(dosya, "w", encoding="utf-8") as f:
         json.dump(mesajlar, f, ensure_ascii=False, indent=4)
 
-def hava_durumu_getir():
+def hava_durumu_getir(mesaj=""):
     try:
+        # Mesajdan şehir adını çıkar (belirtilmezse Bağcılar varsayılır)
+        sehir = "Bağcılar"
+        try:
+            tespit = client.models.generate_content(
+                model="gemini-3.5-flash-lite",
+                contents=f"Şu mesajda hava durumu sorulan şehir veya ilçe adını tek kelime yaz. Şehir yoksa sadece 'Bağcılar' yaz. Mesaj: {mesaj}"
+            )
+            if tespit.text and tespit.text.strip():
+                sehir = tespit.text.strip().replace(".", "")
+        except Exception:
+            pass
+
+        # Şehrin koordinatlarını bul
+        geo_url = f"https://geocoding-api.open-meteo.com/v1/search?name={sehir}&count=1&language=tr&format=json"
+        geo_veri = requests.get(geo_url, timeout=6).json()
+        if not geo_veri.get("results"):
+            return f"{sehir} için konum bulunamadı."
+
+        konum = geo_veri["results"][0]
+        lat, lon = konum["latitude"], konum["longitude"]
+        bulunan_ad = konum.get("name", sehir)
+
+        # Hava durumunu çek
         url = (
-            "https://api.open-meteo.com/v1/forecast"
-            "?latitude=41.0392&longitude=28.8567"
-            "&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code"
-            "&timezone=Europe%2FIstanbul"
+            f"https://api.open-meteo.com/v1/forecast"
+            f"?latitude={lat}&longitude={lon}"
+            f"&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code"
+            f"&timezone=auto"
         )
         veri = requests.get(url, timeout=6).json()["current"]
         sicaklik = veri.get("temperature_2m")
@@ -147,7 +170,7 @@ def hava_durumu_getir():
             71: "Hafif karlı", 73: "Karlı", 75: "Yoğun karlı",
             80: "Hafif sağanak", 81: "Sağanak yağışlı", 95: "Gök gürültülü sağanak",
         }.get(kod, "Değişken")
-        return f"Bağcılar/İstanbul anlık hava durumu: {sicaklik}°C, {aciklama}, nem %{nem}, rüzgar {ruzgar} km/s."
+        return f"{bulunan_ad} anlık hava durumu: {sicaklik}°C, {aciklama}, nem %{nem}, rüzgar {ruzgar} km/s."
     except Exception:
         return ""
 
