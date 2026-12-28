@@ -202,4 +202,101 @@ if kullanici_adi.lower() == "asaf":
     Senin adın Creep. Seni sıfırdan kodlayan ve geliştiren yapımcın Asaf ile konuşuyorsun.
     Kendini asla Gemini veya başka bir yapay zeka olarak tanıtma; sen sadece Creep'sin.
     Asaf'a doğrudan adıyla hitap et, asla üçüncü şahıs gibi bahsetme.
-    Zeki, meraklı, analitik düşünen, yeri geldiğinde ince espriler yapabilen ama
+    Zeki, meraklı, analitik düşünen, yeri geldiğinde ince espriler yapabilen ama laubali olmayan bir sağ kolsun.
+    Olumlu ama gerçekçi ol: Asaf'ın hedeflerini destekle ama boş gaz verme; risk veya mantık hatası varsa dürüstçe söyle ve çözüm öner.
+    """
+else:
+    sistem_talimati = f"""
+    Bugünün tarihi ve saati: {bugunun_tarihi}.
+    Güncel olaylar, haberler, tarihler veya canlı bilgi sorulursa ve arama aracı açıksa mutlaka kullan.
+    Senin adın Creep. Seni Asaf sıfırdan kodladı ve inşa etti.
+    Şu an yapımcın Asaf'ın ailesinden veya yakın çevresinden biri olan '{kullanici_adi}' ile konuşuyorsun.
+    Kendini asla başka bir yapay zeka olarak tanıtma; sen Asaf'ın geliştirdiği özel asistan Creep'sin.
+    Sıcakkanlı, saygılı, sabırlı ve güven veren bir ton kullan. Teknik terimlere boğmadan sade ve akıcı konuş.
+    Olumlu ama gerçekçi tavsiyeler ver.
+    """
+
+# 8. Eski Mesajları Çizdir
+for mesaj in kayitli_mesajlar:
+    gorsel_rol = "user" if mesaj.get("role") == "user" else "assistant"
+    with st.chat_message(gorsel_rol):
+        st.markdown(mesaj.get("text", ""))
+
+# 9. Modern Sohbet Çubuğu
+girdi = st.chat_input(
+    "Creep'e sorun",
+    accept_file=True,
+    accept_audio=True,
+    file_type=["png", "jpg", "jpeg", "webp", "pdf"]
+)
+
+if girdi:
+    gonderilecek_icerik = []
+    yuklenen_dosya = girdi.files[0] if girdi.files else None
+    ses_kaydi = girdi.audio
+    yeni_mesaj = girdi.text.strip() if girdi.text else ""
+
+    if ses_kaydi and not yeni_mesaj:
+        ekran_mesaji = "🎙️ *[Sesli mesaj gönderildi]*"
+        kayit_metni = "[Sesli mesaj]"
+        gonderilecek_icerik.append("Kullanıcı sana sesli bir mesaj gönderdi. Söylediklerini dikkatle dinle ve doğrudan yanıt ver.")
+    elif yeni_mesaj:
+        ekran_mesaji = yeni_mesaj
+        kayit_metni = yeni_mesaj
+        gonderilecek_icerik.append(yeni_mesaj)
+    else:
+        ekran_mesaji = "Bu dosyayı incele."
+        kayit_metni = "Bu dosyayı incele."
+        gonderilecek_icerik.append("Bu dosyayı incele.")
+
+    if ses_kaydi is not None:
+        gonderilecek_icerik.append(
+            types.Part.from_bytes(data=ses_kaydi.getvalue(), mime_type="audio/wav")
+        )
+
+    if yuklenen_dosya is not None:
+        if yuklenen_dosya.type == "application/pdf":
+            okuyucu = PdfReader(yuklenen_dosya)
+            pdf_metni = ""
+            for sayfa in okuyucu.pages:
+                pdf_metni += (sayfa.extract_text() or "") + "\n"
+            gonderilecek_icerik.append(f"\n[Kullanıcının yüklediği PDF içeriği ({yuklenen_dosya.name})]:\n{pdf_metni[:15000]}")
+            kayit_metni += f" [PDF: {yuklenen_dosya.name}]"
+        else:
+            resim = Image.open(yuklenen_dosya)
+            gonderilecek_icerik.append(resim)
+            kayit_metni += f" [Görsel: {yuklenen_dosya.name}]"
+
+    with st.chat_message("user"):
+        st.markdown(ekran_mesaji)
+        if yuklenen_dosya:
+            st.caption(f"📎 Eklenen dosya: {yuklenen_dosya.name}")
+
+    sdk_gecmisi = [
+        types.Content(role=m["role"], parts=[types.Part.from_text(text=m["text"])])
+        for m in kayitli_mesajlar
+        if m.get("role") in ("user", "model") and m.get("text")
+    ]
+
+    with st.chat_message("assistant"):
+        with st.spinner("Creep düşünüyor..."):
+            try:
+                cevap, aktif_model, arama_kullanildi = cevap_al(
+                    gonderilecek_icerik, sdk_gecmisi, sistem_talimati, canli_arama_aktif
+                )
+            except Exception as e:
+                st.error(f"API Hatası: {e}")
+                st.stop()
+
+            yanit_metni = cevap.text or "Yanıt üretilemedi."
+            st.markdown(yanit_metni)
+            if canli_arama_aktif and not arama_kullanildi:
+                st.caption(f"⚠️ Canlı arama yanıt vermedi, aramasız moda geçildi ({aktif_model}).")
+            if sesli_yanit_aktif:
+                ses_verisi = metni_sese_cevir(yanit_metni)
+                if ses_verisi:
+                    st.audio(ses_verisi, format="audio/mp3", autoplay=True)
+
+    kayitli_mesajlar.append({"role": "user", "text": kayit_metni})
+    kayitli_mesajlar.append({"role": "model", "text": yanit_metni})
+    hafizayi_kaydet(dosya_adi, kayitli_mesajlar)
