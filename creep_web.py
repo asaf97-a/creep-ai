@@ -470,7 +470,7 @@ if girdi:
     kayitli_mesajlar.append({"role": "user", "text": kayit_metni})
     kayitli_mesajlar.append({"role": "model", "text": yanit_metni})
     aktif = sohbetler[st.session_state.aktif_sohbet]
-        if aktif["baslik"] == "Yeni Sohbet":
-            aktif["baslik"] = (kayit_metni[:28] + "...") if len(kayit_metni) > 28 else kayit_metni
-        aktif["mesajlar"] = kayitli_mesajlar
-        sohbetleri_kaydet(dosya_adi, sohbetler)
+    if aktif["baslik"] == "Yeni Sohbet":
+        aktif["baslik"] = (kayit_metni[:28] + "...") if len(kayit_metni) > 28 else kayit_metni
+    aktif["mesajlar"] = kayitli_mesajlar
+    sohbetleri_kaydet(dosya_adi, sohbetler)
