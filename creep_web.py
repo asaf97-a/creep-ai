@@ -59,6 +59,53 @@ st.markdown("""
     padding-left: 8px !important;
     padding-right: 8px !important;
 }
+/* Kullanıcı mesajını sağda şık balon yap */
+[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]),
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
+    flex-direction: row-reverse;
+    background-color: transparent !important;
+}
+
+[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) [data-testid="stChatMessageContent"],
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stChatMessageContent"] {
+    background: linear-gradient(135deg, #1e293b, #283548) !important;
+    border: 1px solid rgba(0, 245, 212, 0.25);
+    border-radius: 18px 18px 4px 18px !important;
+    padding: 12px 16px !important;
+    max-width: 78%;
+    margin-left: auto;
+    color: #f1f5f9 !important;
+}
+
+/* Creep (asistan) mesajını solda temiz ve ferah göster */
+[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-assistant"]),
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) {
+    background-color: transparent !important;
+    padding-left: 0 !important;
+}
+
+[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-assistant"]) [data-testid="stChatMessageContent"],
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) [data-testid="stChatMessageContent"] {
+    background: rgba(255, 255, 255, 0.03) !important;
+    border-radius: 18px 18px 18px 4px !important;
+    padding: 12px 16px !important;
+    max-width: 85%;
+    color: #e2e8f0 !important;
+}
+
+/* Kullanıcı kare avatarını gizle */
+[data-testid="stChatMessageAvatarUser"],
+[data-testid="chatAvatarIcon-user"] {
+    display: none !important;
+}
+
+/* Creep avatarını neon daire yap */
+[data-testid="stChatMessageAvatarAssistant"],
+[data-testid="chatAvatarIcon-assistant"] {
+    background: linear-gradient(135deg, #00F5D4, #9B5DE5) !important;
+    border-radius: 50% !important;
+    color: #0b0f19 !important;
+}
 </style>
 """, unsafe_allow_html=True)
 
