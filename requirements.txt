@@ -3,4 +3,4 @@ google-genai
 pypdf
 pillow
 requests
-edge-ttS
+edge-tts
